@@ -1,0 +1,28 @@
+# Web UI
+streamlit>=1.36
+
+# LangGraph orchestration
+langgraph>=0.2
+langchain-core>=0.3
+langchain-openai>=0.2
+
+# Azure AI Search agentic retrieval (Knowledge base). PREVIEW build required
+# for azure.search.documents.knowledgebases + MCP knowledge sources.
+# Install with:  pip install --pre azure-search-documents
+azure-search-documents>=11.7.0b2
+
+# Azure OpenAI (raw SDK, used inside llm.py)
+openai>=1.30
+
+# Conversation history store
+azure-cosmos>=4.5
+
+# Auth (Managed Identity / DefaultAzureCredential)
+azure-identity>=1.16
+
+# Config
+python-dotenv>=1.0
+
+# Offline evaluation (optional at runtime; needed for eval/run_eval.py)
+ragas>=0.2
+datasets>=2.19

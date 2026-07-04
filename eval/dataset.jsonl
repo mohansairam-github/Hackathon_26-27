@@ -1,0 +1,3 @@
+{"question": "How do I reset my VPN password?", "ground_truth": "Open a ServiceNow request under Access Management, then follow the reset link emailed to you."}
+{"question": "What is the on-call escalation process for a P1 incident?", "ground_truth": "Page the primary on-call via the incident channel; if unacknowledged in 15 minutes it escalates to the secondary and the duty manager."}
+{"question": "Where are the Kibana dashboards for API latency?", "ground_truth": "Under the 'Platform > API' space in Kibana, the 'API Latency' dashboard shows p50/p95/p99 per endpoint."}
