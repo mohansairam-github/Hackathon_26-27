@@ -45,6 +45,48 @@ def load_thread(session_id: str) -> list[dict]:
     return doc.get("messages", [])
 
 
+def list_recent(limit: int = 8) -> list[dict]:
+    """Return recent conversation threads, newest first.
+
+    Cross-partition query ordered by `updated`. Each entry is
+    ``{"session_id", "title", "updated"}`` where `title` is the first user
+    message (truncated) or a fallback. Cross-partition queries carry extra RU
+    cost but are fine at hackathon scale. Returns [] on any query error so the
+    sidebar stays usable.
+    """
+    query = (
+        "SELECT TOP @limit c.session_id, c.updated, c.messages "
+        "FROM c ORDER BY c.updated DESC"
+    )
+    try:
+        docs = list(
+            _container().query_items(
+                query=query,
+                parameters=[{"name": "@limit", "value": limit}],
+                enable_cross_partition_query=True,
+            )
+        )
+    except exceptions.CosmosHttpResponseError:
+        return []
+
+    recent: list[dict] = []
+    for doc in docs:
+        title = "New conversation"
+        for m in doc.get("messages", []):
+            if m.get("role") == "user" and m.get("content"):
+                text = m["content"].strip()
+                title = text[:40] + ("…" if len(text) > 40 else "")
+                break
+        recent.append(
+            {
+                "session_id": doc.get("session_id", ""),
+                "title": title,
+                "updated": doc.get("updated", ""),
+            }
+        )
+    return recent
+
+
 def save_message(
     session_id: str,
     role: str,
