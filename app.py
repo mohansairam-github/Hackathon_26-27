@@ -141,9 +141,26 @@ def _inject_css() -> None:
         .stApp { background: var(--kh-bg); }
         html, body, [class*="css"] { font-family: 'Inter', sans-serif; }
 
-        /* Hide default Streamlit chrome */
-        #MainMenu, header[data-testid="stHeader"], footer { visibility: hidden; }
-        [data-testid="stToolbar"] { display: none; }
+        /* Hide default Streamlit chrome. NOTE: the collapsed-sidebar expand
+           arrow lives INSIDE the toolbar, so we must NOT hide the whole
+           toolbar — only the right-side clutter (menu / deploy / status). */
+        footer { visibility: hidden; }
+        [data-testid="stToolbarActions"],
+        [data-testid="stMainMenu"],
+        [data-testid="stAppDeployButton"],
+        [data-testid="stStatusWidget"],
+        [data-testid="stDecoration"] { display: none !important; }
+        header[data-testid="stHeader"] { background: transparent; }
+        /* Make the reopen-sidebar arrow clearly visible in our theme. */
+        [data-testid="stExpandSidebarButton"] {
+            visibility: visible !important;
+            opacity: 1 !important;
+            z-index: 1000000 !important;
+        }
+        [data-testid="stExpandSidebarButton"] svg {
+            color: var(--kh-accent) !important;
+            fill: var(--kh-accent) !important;
+        }
 
         /* Sidebar */
         [data-testid="stSidebar"] {

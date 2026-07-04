@@ -49,7 +49,7 @@ def _credential():
     return AzureKeyCredential(settings.search_key)
 
 
-@lru_cache(maxsize=1)
+#@lru_cache(maxsize=1)
 def _client() -> KnowledgeBaseRetrievalClient:
     kwargs = {}
     if settings.search_api_version:
