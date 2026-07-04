@@ -15,8 +15,8 @@ import uuid
 import streamlit as st
 
 import graph
+import knowledge_base
 import memory
-from config import settings
 
 st.set_page_config(
     page_title="Knowledge Hub",
@@ -32,60 +32,67 @@ st.set_page_config(
 
 _SOURCE_STYLES = [
     # (match substrings, label, badge letters, badge bg, badge fg)
-    (("snow", "servicenow"), "ServiceNow KB", "SN", "#d8f0e3", "#1f7a4d"),
+    # Ordered specific -> general: the first matching rule wins, so the two
+    # ServiceNow sources (MCP vs KB search index) get distinct toggles.
     (("confluence",), "Confluence", "C", "#dbe7fb", "#2c5fb8"),
-    (("kibana", "web"), "Kibana", "K", "#eadcf7", "#7b3fb0"),
+    (("snow-mcp", "mcp"), "ServiceNow (MCP)", "SN", "#d8f0e3", "#1f7a4d"),
+    (("snowkb", "kbsearch", "snow", "servicenow"), "ServiceNow KB", "SK", "#d3ecdd", "#146c46"),
+    (("web",), "Web", "W", "#fde6cf", "#a5641a"),
+    (("kibana",), "Kibana", "K", "#eadcf7", "#7b3fb0"),
 ]
 
 
 def _catalog() -> list[dict]:
-    names = list(settings.knowledge_sources)
+    # Source of truth is the knowledge base's own source list (falls back to the
+    # KNOWLEDGE_SOURCES env var inside base_source_names()).
+    names = list(knowledge_base.base_source_names())
     entries: list[dict] = []
-    seen_labels: set[str] = set()
+    by_label: dict[str, dict] = {}
 
-    def _match(name: str) -> dict:
+    def _style(name: str) -> dict:
         low = (name or "").lower()
         for subs, label, badge, bg, fg in _SOURCE_STYLES:
             if any(s in low for s in subs):
-                return {"key": label, "label": label, "badge": badge, "bg": bg, "fg": fg}
+                return {"label": label, "badge": badge, "bg": bg, "fg": fg}
         # Unknown source name: show it as-is with a neutral badge.
         return {
-            "key": name,
             "label": name,
             "badge": (name[:1] or "?").upper(),
             "bg": "#e6e2da",
             "fg": "#6b6459",
         }
 
+    # One entry per friendly label; `names` holds the raw KB source name(s) it
+    # maps to, so toggling an entry restricts exactly those sources.
     if names:
         for n in names:
-            e = _match(n)
-            if e["label"] not in seen_labels:
-                seen_labels.add(e["label"])
+            s = _style(n)
+            label = s["label"]
+            if label in by_label:
+                by_label[label]["names"].append(n)
+            else:
+                e = {"key": label, "label": label, "names": [n], **s}
+                by_label[label] = e
                 entries.append(e)
     if not entries:
-        # Default trio matching the app's documented sources.
+        # Default trio matching the app's documented sources (no real names to
+        # restrict by, so toggles are cosmetic in this demo state).
         for _subs, label, badge, bg, fg in _SOURCE_STYLES:
-            entries.append({"key": label, "label": label, "badge": badge, "bg": bg, "fg": fg})
+            entries.append(
+                {"key": label, "label": label, "names": [], "badge": badge, "bg": bg, "fg": fg}
+            )
     return entries
 
 
 SOURCE_CATALOG = _catalog()
 
-# Suggestion starter cards (adapted to the KB's IT capabilities).
-SUGGESTIONS = [
-    "How do I reset a user's VPN access?",
-    "What's the process for provisioning a new employee's laptop?",
-    "How do I escalate a Sev-1 incident?",
-    "How do I request a Microsoft 365 license?",
-]
-
 # --- Citation badges (per-answer sources) ----------------------------------
 
 SOURCE_BADGES = {
+    "confluence": "🔵 Confluence",
     "snow": "🟢 ServiceNow",
     "servicenow": "🟢 ServiceNow",
-    "confluence": "🔵 Confluence",
+    "web": "🟠 Web",
     "kibana": "🟣 Kibana",
 }
 
@@ -261,6 +268,22 @@ def _enabled_source_count() -> int:
     )
 
 
+def _selected_sources() -> list[str] | None:
+    """Raw KB source names for the enabled toggles, to pass to retrieval.
+
+    Returns None when the catalog has no real source names (demo fallback), so
+    retrieval queries every source the base owns. Otherwise returns exactly the
+    enabled sources' raw names (possibly empty if the user disabled everything).
+    """
+    if not any(e["names"] for e in SOURCE_CATALOG):
+        return None
+    selected: list[str] = []
+    for e in SOURCE_CATALOG:
+        if st.session_state.get(f"src_{e['key']}", True):
+            selected.extend(e["names"])
+    return selected
+
+
 _inject_css()
 
 # --- Sidebar ---------------------------------------------------------------
@@ -328,17 +351,6 @@ if not st.session_state.messages and st.session_state.pending_prompt is None and
         unsafe_allow_html=True,
     )
 
-    st.markdown('<div class="kh-cards">', unsafe_allow_html=True)
-    row1 = st.columns(2)
-    row2 = st.columns(2)
-    cells = [row1[0], row1[1], row2[0], row2[1]]
-    for cell, text in zip(cells, SUGGESTIONS):
-        with cell:
-            if st.button(text, key=f"sugg_{text}"):
-                st.session_state.pending_prompt = text
-                st.rerun()
-    st.markdown("</div>", unsafe_allow_html=True)
-
     st.markdown(
         f'<div class="kh-searching">🔎 Searching {n} connected '
         f'source{"s" if n != 1 else ""}</div>',
@@ -364,14 +376,20 @@ if st.session_state.pending_prompt:
 # --- Handle a new turn -----------------------------------------------------
 
 if prompt:
+    selected_sources = _selected_sources()
+    if selected_sources is not None and not selected_sources:
+        st.warning("Enable at least one source in the sidebar to search.")
+        st.stop()
+
     with st.chat_message("user"):
         st.markdown(prompt)
     st.session_state.messages.append({"role": "user", "content": prompt})
 
     with st.chat_message("assistant"):
-        citations, error, token_stream = graph.answer(
-            st.session_state.session_id, prompt
-        )
+        with st.spinner("Nova is searching your sources…"):
+            citations, error, token_stream = graph.answer(
+                st.session_state.session_id, prompt, sources=selected_sources
+            )
         full = st.write_stream(token_stream)
         if error and not full:
             full = f"⚠️ Retrieval failed: {error}"

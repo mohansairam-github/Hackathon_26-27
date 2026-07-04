@@ -28,6 +28,7 @@ class State(TypedDict, total=False):
     session_id: str
     question: str
     history: list
+    sources: list  # optional subset of KB sources to query; None = all configured
     answer: str
     citations: list
     error: str
@@ -41,7 +42,7 @@ def retrieve(state: State) -> State:
     messages = list(state.get("history", [])) + [
         {"role": "user", "content": state["question"]}
     ]
-    result = knowledge_base.retrieve(messages)
+    result = knowledge_base.retrieve(messages, sources=state.get("sources"))
     return {
         "answer": result["answer"],
         "citations": result["citations"],
@@ -84,9 +85,13 @@ def _retrieval_graph():
     return _assemble(include_persist=False).compile()
 
 
-def run_once(session_id: str, question: str) -> State:
+def run_once(
+    session_id: str, question: str, sources: list[str] | None = None
+) -> State:
     """Run the whole flow. Returns the final state (answer, citations, error)."""
-    return build_graph().invoke({"session_id": session_id, "question": question})
+    return build_graph().invoke(
+        {"session_id": session_id, "question": question, "sources": sources}
+    )
 
 
 def _chunk(text: str, size: int = 24) -> Iterator[str]:
@@ -99,14 +104,17 @@ def _chunk(text: str, size: int = 24) -> Iterator[str]:
         yield text[i : i + size]
 
 
-def answer(session_id: str, question: str) -> tuple[list[dict], str | None, Iterator[str]]:
+def answer(
+    session_id: str, question: str, sources: list[str] | None = None
+) -> tuple[list[dict], str | None, Iterator[str]]:
     """UI path. Returns (citations, error, answer_chunk_generator).
 
+    `sources` optionally restricts retrieval to a subset of the KB's sources.
     The generator yields the synthesized answer progressively and persists the
     turn to Cosmos once fully emitted.
     """
     state = _retrieval_graph().invoke(
-        {"session_id": session_id, "question": question}
+        {"session_id": session_id, "question": question, "sources": sources}
     )
     citations = state["citations"]
     error = state.get("error")
