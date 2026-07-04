@@ -87,14 +87,11 @@ class Settings:
     #    "nova-snow-mcp-ks-ext-header-value": "Bearer <token>"}
     kb_retrieve_headers: dict = field(default_factory=lambda: _get_json("KNOWLEDGE_SOURCE_HEADERS"))
 
-    # --- Azure OpenAI (used for our streaming answer synthesis) ---
+    # --- Azure OpenAI (eval harness judge model only; not used by the chatbot) ---
     aoai_endpoint: str = _get("AZURE_OPENAI_ENDPOINT")
     aoai_key: str = _get("AZURE_OPENAI_KEY")
     aoai_api_version: str = _get("AZURE_OPENAI_API_VERSION", "2024-08-01-preview")
     chat_deployment: str = _get("AZURE_OPENAI_CHAT_DEPLOYMENT", "gpt-4o")
-    # Embeddings are NOT needed for retrieval (the Knowledge base handles it).
-    # Kept only for the offline eval harness (RAGAS context metrics).
-    embed_deployment: str = _get("AZURE_OPENAI_EMBED_DEPLOYMENT", "text-embedding-3-large")
 
     # --- Cosmos DB (conversation history) ---
     cosmos_endpoint: str = _get("COSMOS_ENDPOINT")
