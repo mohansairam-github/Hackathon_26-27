@@ -47,6 +47,18 @@ def _get_int(name: str, default: int) -> int:
     return int(raw) if raw else default
 
 
+def _get_float(name: str, default: float) -> float:
+    raw = _get(name)
+    return float(raw) if raw else default
+
+
+def _get_bool(name: str, default: bool = False) -> bool:
+    raw = _get(name).lower()
+    if not raw:
+        return default
+    return raw in ("1", "true", "yes", "on")
+
+
 def _get_list(name: str) -> tuple[str, ...]:
     raw = _get(name)
     return tuple(s.strip() for s in raw.split(",") if s.strip())
@@ -103,6 +115,35 @@ class Settings:
     # How many prior turns to include when building the LLM/retrieval messages
     # (full history stays in Cosmos).
     history_window: int = _get_int("HISTORY_WINDOW", 8)
+
+    # --- Retrieval relevance / determinism tuning ---
+    # All optional; blank/0/false reproduces the original bare-request behavior.
+    #
+    # Per-source relevance knobs (sent on every knowledge-source params object):
+    #   reranker_threshold  – drop retrieved docs below this reranker score
+    #                         (Azure semantic reranker scale, ~0–4). 0 = unset.
+    #   max_output_documents – cap docs per source AND on the overall request.
+    #                         Service requires 50-200 when sent; 0 = unset.
+    #   always_query_source – bypass source selection so every source is queried.
+    reranker_threshold: float = _get_float("RERANKER_THRESHOLD", 0.0)
+    max_output_documents: int = _get_int("MAX_OUTPUT_DOCUMENTS", 0)
+    always_query_source: bool = _get_bool("ALWAYS_QUERY_SOURCE", False)
+
+    # Query rewriting: resolve follow-ups / normalize the question with an Azure
+    # OpenAI call (llm.py) BEFORE retrieval, for consistent standalone queries.
+    #   send_query_as_intent – also pass the rewritten query as an explicit
+    #                          `intents` entry, bypassing the KB's query planner.
+    enable_query_rewrite: bool = _get_bool("ENABLE_QUERY_REWRITE", False)
+    send_query_as_intent: bool = _get_bool("SEND_QUERY_AS_INTENT", False)
+
+    # Confidence gating: if the best citation's reranker score is below this
+    # (or there are no citations), return a low-confidence reply instead of a
+    # possibly-wrong synthesized answer. 0 = off.
+    min_reranker_score: float = _get_float("MIN_RERANKER_SCORE", 0.0)
+
+    # Answer cache: identical (normalized) questions return identical answers.
+    enable_answer_cache: bool = _get_bool("ENABLE_ANSWER_CACHE", False)
+    answer_cache_size: int = _get_int("ANSWER_CACHE_SIZE", 256)
 
     @property
     def use_identity(self) -> bool:

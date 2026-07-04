@@ -404,9 +404,11 @@ if prompt:
 
     with st.chat_message("assistant"):
         with st.spinner("Nova is searching your sources…"):
-            citations, error, token_stream = graph.answer(
+            citations, error, token_stream, search_query = graph.answer(
                 st.session_state.session_id, prompt, sources=selected_sources
             )
+        if search_query:
+            st.caption(f"🔎 Searched for: {search_query}")
         full = st.write_stream(token_stream)
         if error and not full:
             full = f"⚠️ Retrieval failed: {error}"
